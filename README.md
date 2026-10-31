@@ -80,7 +80,7 @@ UniversalAI/
 ## Tech Stack
 
 * C#
-* .NET 8
+* .NET 9
 * ASP.NET Core Web API
 * HttpClient
 * Dependency Injection
