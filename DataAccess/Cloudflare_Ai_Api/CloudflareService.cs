@@ -1,6 +1,6 @@
-﻿
 using DataAccess.Ai_Service;
 using Microsoft.Extensions.Options;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -9,6 +9,8 @@ namespace DataAccess.Cloudflare_Ai_Api
     public class CloudflareService : BaseAiService
     {
         private readonly cloudflareOptions _options;
+        private readonly string _url;
+        private readonly AuthenticationHeaderValue? _authHeader;
 
         public CloudflareService(
             IOptions<cloudflareOptions> options,
@@ -16,13 +18,19 @@ namespace DataAccess.Cloudflare_Ai_Api
             : base(httpClient)
         {
             _options = options.Value;
+            _url = $"https://api.cloudflare.com/client/v4/accounts/{_options.AccountId}/ai/run/{_options.Model}";
+            if (!string.IsNullOrWhiteSpace(_options.ApiKey))
+            {
+                _authHeader = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
+            }
         }
 
         public override async Task<string> GenerateAsync(
             string prompt,
             JsonElement schema,
             int? tokens = null,
-            double? temperature = null)
+            double? temperature = null,
+            CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(prompt))
                 throw new ArgumentException(
@@ -32,17 +40,13 @@ namespace DataAccess.Cloudflare_Ai_Api
                 throw new InvalidOperationException(
                     "Cloudflare AccountId is not configured.");
 
-            if (string.IsNullOrWhiteSpace(_options.ApiKey))
+            if (_authHeader is null)
                 throw new InvalidOperationException(
                     "Cloudflare API token is not configured.");
 
             if (string.IsNullOrWhiteSpace(_options.Model))
                 throw new InvalidOperationException(
                     "Cloudflare model is not configured.");
-
-            var url =
-                $"https://api.cloudflare.com/client/v4/accounts/" +
-                $"{_options.AccountId}/ai/run/{_options.Model}";
 
             // Use JSON Schema when provided; otherwise request valid JSON.
             object responseFormat =
@@ -73,30 +77,26 @@ namespace DataAccess.Cloudflare_Ai_Api
                 temperature = temperature ?? 0.1
             };
 
-            using var request = new HttpRequestMessage(
-                HttpMethod.Post, url);
-
-            request.Headers.Authorization =
-                new System.Net.Http.Headers.AuthenticationHeaderValue(
-                    "Bearer", _options.ApiKey);
-
+            using var request = new HttpRequestMessage(HttpMethod.Post, _url);
+            request.Headers.Authorization = _authHeader;
             request.Content = JsonContent.Create(requestBody);
 
-            using var response = await _httpClient.SendAsync(request);
-
-            var responseBody =
-                await response.Content.ReadAsStringAsync();
+            using var response = await _httpClient.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
+                var errorBody = await response.Content.ReadAsStringAsync(cancellationToken);
                 throw new HttpRequestException(
-                    $"Cloudflare AI Error " +
-                    $"({(int)response.StatusCode}): {responseBody}",
+                    $"Cloudflare AI Error ({(int)response.StatusCode}): {errorBody}",
                     null,
                     response.StatusCode);
             }
 
-            using var document = JsonDocument.Parse(responseBody);
+            await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var document = await JsonDocument.ParseAsync(responseStream, cancellationToken: cancellationToken);
             var root = document.RootElement;
 
             // Cloudflare may return a successful HTTP status
@@ -105,7 +105,7 @@ namespace DataAccess.Cloudflare_Ai_Api
                 success.ValueKind == JsonValueKind.False)
             {
                 throw new InvalidOperationException(
-                    $"Cloudflare AI request failed: {responseBody}");
+                    $"Cloudflare AI request failed: {root.GetRawText()}");
             }
 
             if (root.TryGetProperty("result", out var result) &&
@@ -120,8 +120,7 @@ namespace DataAccess.Cloudflare_Ai_Api
             }
 
             throw new InvalidOperationException(
-                "Cloudflare AI returned no generated text. " +
-                $"Response: {responseBody}");
+                $"Cloudflare AI returned no generated text. Response: {root.GetRawText()}");
         }
     }
 }

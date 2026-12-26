@@ -1,10 +1,11 @@
-﻿using DataAccess.Ai_Service;
+using DataAccess.Ai_Service;
 using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace DataAccess.Services
@@ -12,19 +13,27 @@ namespace DataAccess.Services
     public class GeminiService : BaseAiService
     {
         private readonly Gemini_Ai_Api.GeminiOptions _options;
+        private readonly string _url;
 
         public GeminiService(IOptions<Gemini_Ai_Api.GeminiOptions> options, HttpClient httpClient)
             : base(httpClient)
         {
             _options = options.Value;
+            _url = $"https://generativelanguage.googleapis.com/v1beta/models/{_options.Model}:generateContent";
         }
 
-        public override async Task<string> GenerateAsync(string prompt, JsonElement schema, int? tokens = null, double? temperature = null)
+        public override async Task<string> GenerateAsync(
+            string prompt,
+            JsonElement schema,
+            int? tokens = null,
+            double? temperature = null,
+            CancellationToken cancellationToken = default)
         {
-            var model = _options.Model;
-            var apiKey = _options.ApiKey;
+            if (string.IsNullOrWhiteSpace(_options.ApiKey))
+                throw new InvalidOperationException("Gemini API key is not configured.");
 
-            var url = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
+            if (string.IsNullOrWhiteSpace(_options.Model))
+                throw new InvalidOperationException("Gemini model is not configured.");
 
             var generationConfig = new Dictionary<string, object>
             {
@@ -53,20 +62,23 @@ namespace DataAccess.Services
                 generationConfig = generationConfig
             };
 
-            using var requestMessage = new HttpRequestMessage(HttpMethod.Post, url);
-            requestMessage.Headers.Add("x-goog-api-key", apiKey);
+            using var requestMessage = new HttpRequestMessage(HttpMethod.Post, _url);
+            requestMessage.Headers.Add("x-goog-api-key", _options.ApiKey);
             requestMessage.Content = JsonContent.Create(requestBody);
 
-            var response = await _httpClient.SendAsync(requestMessage);
+            using var response = await _httpClient.SendAsync(
+                requestMessage,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
 
             if (!response.IsSuccessStatusCode)
             {
-                var errorDetails = await response.Content.ReadAsStringAsync();
+                var errorDetails = await response.Content.ReadAsStringAsync(cancellationToken);
                 throw new Exception($"Gemini API Error ({(int)response.StatusCode}): {errorDetails}");
             }
 
-            var jsonResponse = await response.Content.ReadAsStringAsync();
-            using var document = JsonDocument.Parse(jsonResponse);
+            await using var responseStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var document = await JsonDocument.ParseAsync(responseStream, cancellationToken: cancellationToken);
 
             if (document.RootElement.TryGetProperty("candidates", out var candidates) &&
                 candidates.GetArrayLength() > 0 &&

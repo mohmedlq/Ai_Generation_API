@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -9,7 +9,6 @@ namespace DataAccess.Ai_Service
 {
     public interface IAiService
     {
-        Task<string>  GenerateAsync(string prompt, JsonElement schema, int? tokens = null, double? temperature = null);
-
+        Task<string> GenerateAsync(string prompt, JsonElement schema, int? tokens = null, double? temperature = null, CancellationToken cancellationToken = default);
     }
 }

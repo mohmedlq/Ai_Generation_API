@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,7 +17,7 @@ namespace DataAccess.Ai_Service
         {
             _httpClient = httpClient;
         }
-        public abstract Task<string> GenerateAsync(string prompt, JsonElement schema, int? tokens = null, double? temperature = null);
+        public abstract Task<string> GenerateAsync(string prompt, JsonElement schema, int? tokens = null, double? temperature = null, CancellationToken cancellationToken = default);
         
     }
 }

@@ -1,6 +1,5 @@
-﻿
-using DataAccess.Groq_Ai_Api;
 using DataAccess.Cloudflare_Ai_Api;
+using DataAccess.Groq_Ai_Api;
 using DataAccess.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,42 +9,32 @@ namespace Ai_Api.Controllers
     [ApiController]
     public class AiApiController : ControllerBase
     {
-        private readonly GeminiService _geminiService;
-        private readonly GroqService _groqService;
-        private readonly CloudflareService _cloudflareService;
-
-        public AiApiController(
-            GeminiService geminiService,
-            GroqService groqService,
-            CloudflareService cloudflareService)
-        {
-            _geminiService = geminiService;
-            _groqService = groqService;
-            _cloudflareService = cloudflareService;
-        }
-
         [HttpPost("generate/Gemini")]
         public async Task<IActionResult> GeminiGenerator(
-            [FromBody] Dtos.AiGenerateRequest request)
+            [FromBody] Dtos.AiGenerateRequest request,
+            [FromServices] GeminiService geminiService,
+            CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(request.Prompt))
             {
-                return BadRequest(new
-                {
-                    error = "Prompt cannot be empty."
-                });
+                return BadRequest(new { error = "Prompt cannot be empty." });
             }
 
             try
             {
-                var result = await _geminiService.GenerateAsync(
+                var result = await geminiService.GenerateAsync(
                     request.Prompt,
                     request.Schema,
                     request.Tokens,
-                    request.Temperature
+                    request.Temperature,
+                    cancellationToken
                 );
 
                 return Content(result, "application/json");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return StatusCode(499, new { error = "Request was cancelled by the client." });
             }
             catch (Exception ex)
             {
@@ -59,26 +48,30 @@ namespace Ai_Api.Controllers
 
         [HttpPost("generate/Groq")]
         public async Task<IActionResult> GroqGenerator(
-            [FromBody] Dtos.AiGenerateRequest request)
+            [FromBody] Dtos.AiGenerateRequest request,
+            [FromServices] GroqService groqService,
+            CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(request.Prompt))
             {
-                return BadRequest(new
-                {
-                    error = "Prompt cannot be empty."
-                });
+                return BadRequest(new { error = "Prompt cannot be empty." });
             }
 
             try
             {
-                var result = await _groqService.GenerateAsync(
+                var result = await groqService.GenerateAsync(
                     request.Prompt,
                     request.Schema,
                     request.Tokens,
-                    request.Temperature
+                    request.Temperature,
+                    cancellationToken
                 );
 
                 return Content(result, "application/json");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return StatusCode(499, new { error = "Request was cancelled by the client." });
             }
             catch (Exception ex)
             {
@@ -92,26 +85,30 @@ namespace Ai_Api.Controllers
 
         [HttpPost("generate/Cloudflare")]
         public async Task<IActionResult> CloudflareGenerator(
-            [FromBody] Dtos.AiGenerateRequest request)
+            [FromBody] Dtos.AiGenerateRequest request,
+            [FromServices] CloudflareService cloudflareService,
+            CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(request.Prompt))
             {
-                return BadRequest(new
-                {
-                    error = "Prompt cannot be empty."
-                });
+                return BadRequest(new { error = "Prompt cannot be empty." });
             }
 
             try
             {
-                var result = await _cloudflareService.GenerateAsync(
+                var result = await cloudflareService.GenerateAsync(
                     request.Prompt,
                     request.Schema,
                     request.Tokens,
-                    request.Temperature
+                    request.Temperature,
+                    cancellationToken
                 );
 
                 return Content(result, "application/json");
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return StatusCode(499, new { error = "Request was cancelled by the client." });
             }
             catch (Exception ex)
             {
