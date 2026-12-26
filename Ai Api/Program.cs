@@ -1,3 +1,4 @@
+using DataAccess.Cloudflare_Ai_Api;
 using DataAccess.Gemini_Ai_Api;
 using DataAccess.Groq_Ai_Api;
 using DataAccess.Services;
@@ -14,6 +15,9 @@ builder.Services.Configure<GeminiOptions>(
 builder.Services.AddHttpClient<GroqService>();
 builder.Services.Configure<GroqOptions>(
     builder.Configuration.GetSection("Groq"));
+builder.Services.AddHttpClient<CloudflareService>();
+builder.Services.Configure<cloudflareOptions>(
+    builder.Configuration.GetSection("Cloudflare"));
 
 
 builder.Services.AddCors(options =>
